@@ -1,57 +1,76 @@
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-const revealItems = document.querySelectorAll('.reveal-on-scroll');
-if (reducedMotion || !('IntersectionObserver' in window)) {
-  revealItems.forEach((item) => item.classList.add('is-visible'));
-} else {
-  const revealObserver = new IntersectionObserver((entries, observer) => {
-    entries.forEach((entry) => {
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+if (!motion.matches && 'IntersectionObserver' in window) {
+  document.documentElement.classList.add('js-motion');
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
       if (entry.isIntersecting) {
         entry.target.classList.add('is-visible');
         observer.unobserve(entry.target);
       }
-    });
-  }, { threshold: 0.16, rootMargin: '0px 0px -35px 0px' });
-  revealItems.forEach((item) => revealObserver.observe(item));
+    }
+  }, {threshold: 0.08});
+  document.querySelectorAll('.reveal').forEach(item => observer.observe(item));
+}
+if ('IntersectionObserver' in window) {
+  document.documentElement.classList.add('js-scenes');
+  const sceneObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      entry.target.classList.toggle('in-view', entry.isIntersecting);
+    }
+  }, { threshold: 0.05 });
+  document.querySelectorAll('[data-cinematic]').forEach(scene => sceneObserver.observe(scene));
 }
 
-const knight = document.querySelector('.knight');
-let attackTimer;
+const hero = document.querySelector('.hero');
+const knight = hero.querySelector('.knight');
+const swordArm = knight.querySelector('.sword-arm');
+
 function swingSword() {
-  knight.classList.remove('is-attacking');
-  void knight.offsetWidth;
-  knight.classList.add('is-attacking');
-  knight.setAttribute('aria-pressed', 'true');
-  window.clearTimeout(attackTimer);
-  attackTimer = window.setTimeout(() => {
-    knight.classList.remove('is-attacking');
-    knight.setAttribute('aria-pressed', 'false');
-  }, 850);
-}
-knight.addEventListener('pointerenter', swingSword);
-knight.addEventListener('focus', swingSword);
-knight.addEventListener('click', swingSword);
+  if (hero.classList.contains('is-attacking')) return;
+  hero.classList.add('is-attacking');
 
+  const swing = swordArm.getAnimations().find(animation => animation.animationName === 'sword-swing');
+  const reset = () => hero.classList.remove('is-attacking');
+
+  if (swing) {
+    swing.finished.then(reset, reset);
+  } else {
+    // Show a brief static light cue when motion is reduced.
+    setTimeout(reset, 260);
+  }
+}
+
+knight.addEventListener('pointerenter', event => {
+  if (event.pointerType !== 'touch') swingSword();
+});
+knight.addEventListener('click', swingSword);
+hero.querySelector('.swing-hint').addEventListener('click', swingSword);
+const motes = document.querySelector('.motes');
+if (!motion.matches) {
+  for (let i = 0; i < 17; i++) {
+    const mote = document.createElement('i');
+    mote.style.left = (i * 41 % 99) + '%';
+    mote.style.top = (23 + i * 37 % 77) + '%';
+    mote.style.animationDelay = -(i * .87) + 's';
+    motes.append(mote);
+  }
+}
 const menuButton = document.querySelector('.menu-toggle');
 const nav = document.querySelector('.main-nav');
-menuButton.addEventListener('click', () => {
-  const isOpen = menuButton.getAttribute('aria-expanded') === 'true';
-  menuButton.setAttribute('aria-expanded', String(!isOpen));
-  menuButton.setAttribute('aria-label', isOpen ? 'Открыть меню' : 'Закрыть меню');
-  nav.classList.toggle('is-open', !isOpen);
+function setMenu(open) {
+  menuButton.setAttribute('aria-expanded', String(open));
+  menuButton.setAttribute('aria-label', open ? 'Закрыть меню' : 'Открыть меню');
+  nav.classList.toggle('is-open', open);
+}
+menuButton.addEventListener('click', () => setMenu(!nav.classList.contains('is-open')));
+nav.addEventListener('click', () => setMenu(false));
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && nav.classList.contains('is-open')) {
+    setMenu(false);
+    menuButton.focus();
+  }
 });
-nav.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => {
-  menuButton.setAttribute('aria-expanded', 'false');
-  menuButton.setAttribute('aria-label', 'Открыть меню');
-  nav.classList.remove('is-open');
-}));
-
-const form = document.querySelector('#access-form');
-const formMessage = form.querySelector('.form-message');
-form.addEventListener('submit', (event) => {
+document.querySelector('#access-form').addEventListener('submit', event => {
   event.preventDefault();
-  const email = new FormData(form).get('email');
-  formMessage.textContent = `Демо отправки: заявка на ${email} не сохранена. Подключите сервис рассылки.`;
-  formMessage.classList.add('is-confirmed');
-  form.reset();
+  event.currentTarget.querySelector('.form-message').textContent = 'Спасибо за интерес! Это демоверсия, адрес не сохранён.';
 });
